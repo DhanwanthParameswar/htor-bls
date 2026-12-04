@@ -4,7 +4,9 @@ FROM php:8.1-apache
 RUN docker-php-ext-install mysqli \
  && apt-get update \
  && apt-get install -y --no-install-recommends mariadb-client \
- && rm -rf /var/lib/apt/lists/*
+ && rm -rf /var/lib/apt/lists/* \
+ && printf '[client]\nskip-ssl\n' > /etc/mysql/conf.d/zz-no-ssl.cnf
+# The MariaDB 11 client demands TLS by default; the DB is in-pod on 127.0.0.1 without TLS.
 # Same behaviour as the nginx vhost: unknown paths go to index.php, dotfiles are denied.
 RUN printf '%s\n' \
       '<Directory /var/www/html>' \
