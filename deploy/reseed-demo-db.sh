@@ -10,8 +10,9 @@ DB_NAME="library"
 DEMO_USER="demo"
 DEMO_PASS="${HTOR_DEMO_PASSWORD:-DemoPass123}"
 
-if [[ ! -f "${CREDS}" ]]; then
-  echo "Missing ${CREDS}. Run deploy/deploy.sh first." >&2
+# Credentials: DB_USER/DB_PASS(/DB_HOST) env (container), else deploy/.credentials (host install).
+if [[ -z "${DB_USER:-}" || -z "${DB_PASS:-}" ]] && [[ ! -f "${CREDS}" ]]; then
+  echo "Missing ${CREDS} (or DB_USER/DB_PASS env). Run deploy/deploy.sh first." >&2
   exit 1
 fi
 
@@ -20,9 +21,11 @@ if [[ ! -f "${SEED}" ]]; then
   exit 1
 fi
 
-DB_USER="$(awk -F': ' '/^  user:/{print $2}' "${CREDS}")"
-DB_PASS="$(awk -F': ' '/^  password:/{print $2}' "${CREDS}")"
-DB_HOST="$(awk -F': ' '/^  host:/{print $2}' "${CREDS}")"
+if [[ -z "${DB_USER:-}" || -z "${DB_PASS:-}" ]]; then
+  DB_USER="$(awk -F': ' '/^  user:/{print $2}' "${CREDS}")"
+  DB_PASS="$(awk -F': ' '/^  password:/{print $2}' "${CREDS}")"
+  DB_HOST="$(awk -F': ' '/^  host:/{print $2}' "${CREDS}")"
+fi
 DB_HOST="${DB_HOST:-localhost}"
 
 if [[ -z "${DB_USER}" || -z "${DB_PASS}" ]]; then
@@ -31,6 +34,12 @@ if [[ -z "${DB_USER}" || -z "${DB_PASS}" ]]; then
 fi
 
 export MYSQL_PWD="${DB_PASS}"
+
+# Optional: create the tables first (fresh container DB). CREATE DATABASE is skipped because the
+# app user only has rights on the existing `library` database.
+if [[ "${HTOR_APPLY_SCHEMA:-0}" == "1" ]]; then
+  grep -v '^CREATE DATABASE' "${DEPLOY_DIR}/schema.sql" | mysql -h "${DB_HOST}" -u "${DB_USER}" "${DB_NAME}"
+fi
 DEMO_HASH="$(php -r "echo password_hash('${DEMO_PASS}', PASSWORD_DEFAULT);")"
 
 mysql -h "${DB_HOST}" -u "${DB_USER}" "${DB_NAME}" < "${SEED}"
@@ -40,7 +49,7 @@ mysql -h "${DB_HOST}" -u "${DB_USER}" "${DB_NAME}" -e \
 unset MYSQL_PWD
 
 COVERS_SRC="${REPO_ROOT}/demo/book-covers"
-COVERS_DST="${REPO_ROOT}/images/books"
+COVERS_DST="${HTOR_COVERS_DIR:-${REPO_ROOT}/images/books}"
 mkdir -p "${COVERS_DST}"
 rm -f "${COVERS_DST}"/*.jpeg 2>/dev/null || true
 if [[ -d "${COVERS_SRC}" ]]; then

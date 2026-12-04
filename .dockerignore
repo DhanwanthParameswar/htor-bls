@@ -1,0 +1,7 @@
+.git
+.github
+phpmyadmin
+config.local.php
+deploy/.credentials
+Dockerfile
+.dockerignore

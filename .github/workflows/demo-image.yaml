@@ -1,0 +1,44 @@
+# Builds ghcr.io/dhanwanthparameswar/htorbls (arm64) from the demo branch, for the homelab k3s
+# cluster (lms.dhanwanth.com). Tag = date + commit. After a build, put the new tag and digest in
+# the homelab repo's cluster/apps/htorbls HelmRelease.
+name: demo image
+
+on:
+  push:
+    branches: [demo]
+  workflow_dispatch:
+
+env:
+  IMAGE: ghcr.io/dhanwanthparameswar/htorbls
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag
+        id: tag
+        run: echo "tag=$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/arm64
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=HTOR BLS demo (no secrets)
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
